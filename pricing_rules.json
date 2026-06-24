@@ -1,0 +1,48 @@
+{
+  "rules": [
+    {
+      "name": "Impresora principal B/N",
+      "printer_pattern": "HP LaserJet",
+      "match_user": "",
+      "match_machine": "",
+      "bw_price": 0.05,
+      "bw_per_page": 0.02,
+      "color_price": 0.15,
+      "color_per_page": 0.08,
+      "fixed_cost": 0,
+      "min_cost": 0.10,
+      "max_cost": 50.00
+    },
+    {
+      "name": "Plotter color",
+      "printer_pattern": "Plotter",
+      "match_user": "",
+      "match_machine": "",
+      "bw_price": 0.50,
+      "bw_per_page": 0.25,
+      "color_price": 1.00,
+      "color_per_page": 0.50,
+      "fixed_cost": 0,
+      "min_cost": 1.00,
+      "max_cost": 200.00
+    },
+    {
+      "name": "Usuarios VIP - descuento",
+      "printer_pattern": "*",
+      "match_user": "admin",
+      "match_machine": "",
+      "bw_price": 0.02,
+      "bw_per_page": 0.01,
+      "color_price": 0.05,
+      "color_per_page": 0.03,
+      "fixed_cost": 0,
+      "min_cost": 0,
+      "max_cost": 0
+    }
+  ],
+  "default_bw": 0.05,
+  "default_color": 0.15,
+  "default_per_page_bw": 0.02,
+  "default_per_page_color": 0.08,
+  "currency": "USD"
+}
