@@ -1,0 +1,12 @@
+# Archivos base de datos registro
+*.DB
+*.log
+
+# Compilado dentro del archivo
+*.exe
+
+Documentacion_ControlImpresoras.md
+INSTALAR_REGISTRAR_IMPRESORA_CLIENTE.md
+
+# Tareas pendiente y documentación extra
+tarea/

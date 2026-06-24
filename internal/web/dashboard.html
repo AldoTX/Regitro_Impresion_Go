@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Control de Impresoras</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0d1117;color:#c9d1d9;min-height:100vh}
+header{background:#161b22;border-bottom:1px solid #30363d;padding:16px 24px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:20px;color:#58a6ff}
+header .live{font-size:12px;color:#3fb950;display:flex;align-items:center;gap:6px}
+header .live::before{content:'';width:8px;height:8px;background:#3fb950;border-radius:50%;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.container{max-width:1400px;margin:0 auto;padding:20px}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.stat-card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px}
+.stat-card .stat-value{font-size:28px;font-weight:700;margin-bottom:4px}
+.stat-card .stat-label{font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:.5px}
+.stat-card.color .stat-value{color:#58a6ff}
+.stat-card.pages .stat-value{color:#3fb950}
+.stat-card.bytes .stat-value{color:#d2a8ff}
+.stat-card.active .stat-value{color:#f0883e}
+.stat-card.cost .stat-value{color:#f78166}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+@media(max-width:900px){.charts-row{grid-template-columns:1fr}}
+.chart-box{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px}
+.chart-box h2{font-size:14px;margin-bottom:12px;color:#8b949e}
+.chart-wrap{position:relative;width:100%;height:220px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;align-items:center}
+.toolbar input,.toolbar select{background:#0d1117;border:1px solid #30363d;color:#c9d1d9;padding:6px 12px;border-radius:6px;font-size:13px}
+.toolbar input::placeholder{color:#484f58}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid #21262d}
+th{background:#161b22;color:#8b949e;font-weight:600;position:sticky;top:0;z-index:1}
+tr:hover{background:#1c2129}
+.badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600}
+.badge-color{background:#1a3d5c;color:#58a6ff}
+.badge-bw{background:#1c2a1c;color:#8b949e}
+.badge-success{background:#1a2e1a;color:#3fb950}
+.badge-error{background:#3d1a1a;color:#f85149}
+.badge-pending{background:#2e2a1a;color:#d2991d}
+.badge-shared{background:#2a1a3d;color:#d2a8ff}
+.badge-network{background:#1a3d2e;color:#3fb950}
+.cost-cell{color:#f78166;font-weight:600}
+.empty-state{text-align:center;padding:60px 20px;color:#484f58}
+.empty-state svg{width:64px;height:64px;margin-bottom:16px;opacity:.3}
+.section-title{font-size:14px;color:#8b949e;margin-bottom:12px}
+.bind-banner{background:#3d2a1a;border:1px solid #d2991d;border-radius:8px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:14px}
+.bind-banner.hidden{display:none}
+.bind-banner.state-ok{background:#1a2e1a;border-color:#3fb950}
+.bind-banner.state-error{background:#3d1a1a;border-color:#f85149}
+.bind-banner .bind-icon{width:32px;height:32px;border-radius:50%;background:#d2991d;color:#0d1117;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex-shrink:0}
+.bind-banner.state-ok .bind-icon{background:#3fb950}
+.bind-banner.state-error .bind-icon{background:#f85149}
+.bind-banner .bind-text{flex:1;min-width:0}
+.bind-banner .bind-title{font-size:14px;font-weight:600;color:#c9d1d9;margin-bottom:2px}
+.bind-banner .bind-detail{font-size:12px;color:#8b949e;word-break:break-all}
+.bind-banner .bind-actions{display:flex;gap:8px;flex-shrink:0}
+.btn-primary,.btn-secondary{background:#1f6feb;border:1px solid #1f6feb;color:#fff;padding:8px 16px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:500}
+.btn-primary:hover{background:#388bfd}
+.btn-primary:disabled,.btn-secondary:disabled{opacity:.5;cursor:not-allowed}
+.btn-secondary{background:transparent;border-color:#30363d;color:#c9d1d9}
+.btn-secondary:hover{background:#21262d}
+.bind-meta{word-break:break-all}
+</style>
+</head>
+<body>
+<header>
+<h1>Control de Impresoras</h1>
+<div class="live" id="liveStatus">Monitoreando</div>
+</header>
+<div class="container">
+
+<div id="bindBanner" class="bind-banner hidden" data-state="unknown">
+<div class="bind-content">
+<div class="bind-icon">!</div>
+<div class="bind-text">
+<div class="bind-title" id="bindTitle">Cargando estado...</div>
+<div class="bind-detail" id="bindDetail"></div>
+<div class="bind-meta" id="bindMeta" style="font-size:11px;color:#484f58;margin-top:4px;font-family:monospace"></div>
+</div>
+<div class="bind-actions">
+<button class="btn-secondary" id="btnTestConnection" onclick="testConnection()">Probar conexion</button>
+<button class="btn-secondary" id="btnResetBind" onclick="resetBinding()" style="display:none">Reset</button>
+<button class="btn-primary" id="btnBind" onclick="bindDevice()">Vincular este equipo</button>
+</div>
+</div>
+</div>
+
+<div class="stats-grid" id="statsGrid">
+<div class="stat-card color"><div class="stat-value" id="statJobs">-</div><div class="stat-label">Trabajos</div></div>
+<div class="stat-card pages"><div class="stat-value" id="statPages">-</div><div class="stat-label">Paginas</div></div>
+<div class="stat-card bytes"><div class="stat-value" id="statBytes">-</div><div class="stat-label">Total Datos</div></div>
+<div class="stat-card cost"><div class="stat-value" id="statCost">-</div><div class="stat-label">Costo Total</div></div>
+<div class="stat-card active"><div class="stat-value" id="statActive">-</div><div class="stat-label">Activos</div></div>
+<div class="stat-card"><div class="stat-value" id="statColor">-</div><div class="stat-label">Color</div></div>
+<div class="stat-card"><div class="stat-value" id="statBW">-</div><div class="stat-label">Blanco/Negro</div></div>
+<div class="stat-card"><div class="stat-value" id="statPrinters">-</div><div class="stat-label">Impresoras</div></div>
+</div>
+
+<div class="charts-row">
+<div class="chart-box"><h2>Impresiones por dia</h2><div class="chart-wrap"><canvas id="dailyChart"></canvas></div></div>
+<div class="chart-box"><h2>Color vs Blanco/Negro</h2><div class="chart-wrap"><canvas id="colorChart"></canvas></div></div>
+</div>
+
+<div class="toolbar">
+<input type="text" id="filterSearch" placeholder="Buscar documento, usuario, impresora..." oninput="renderJobs()">
+<select id="filterPrinter" onchange="renderJobs()"><option value="">Todas las impresoras</option></select>
+<select id="filterColor" onchange="renderJobs()">
+<option value="">Todos</option>
+<option value="color">Color</option>
+<option value="bw">Blanco/Negro</option>
+</select>
+<select id="filterStatus" onchange="renderJobs()">
+<option value="">Todos los estados</option>
+<option value="success">Exitoso</option>
+<option value="failed">Fallido</option>
+<option value="pending">Pendiente</option>
+</select>
+</div>
+
+<div class="section-title">Historial de impresiones</div>
+<div style="max-height:500px;overflow-y:auto;border:1px solid #30363d;border-radius:8px">
+<table id="jobsTable" style="margin:0">
+<thead>
+<tr>
+<th>ID</th><th>Documento</th><th>Usuario</th><th>Impresora</th><th>Paginas</th><th>Tamano</th><th>Tipo</th><th>Costo</th><th>Estado</th><th>Fecha</th>
+</tr>
+</thead>
+<tbody id="jobsBody">
+</tbody>
+</table>
+</div>
+<div class="empty-state" id="emptyState" style="display:none">
+<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53.82 6.24 2.19c.48.38.76.97.76 1.58V19z"/></svg>
+<p>No se encontraron trabajos de impresion</p>
+</div>
+</div>
+<script>
+let allJobs = [];
+let allPrinters = [];
+let dailyChart = null;
+let colorChart = null;
+let lastJobCount = 0;
+let currency = 'USD';
+
+function formatBytes(bytes) {
+if(!bytes||bytes===0)return'-';
+if(bytes<1024)return bytes+' B';
+if(bytes<1048576)return (bytes/1024).toFixed(1)+' KB';
+return (bytes/1048576).toFixed(2)+' MB';
+}
+
+function formatDate(d) {
+if(!d)return'-';
+const t = new Date(d.replace(' ','T'));
+return t.toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+
+function formatCost(cost, curr) {
+if(!cost || cost === 0) return '-';
+return cost.toFixed(2) + ' ' + (curr || 'USD');
+}
+
+async function loadData() {
+try {
+const [stats,jobs,printers,daily] = await Promise.all([
+fetch('/api/stats').then(r=>r.json()),
+fetch('/api/jobs').then(r=>r.json()),
+fetch('/api/printers').then(r=>r.json()),
+fetch('/api/daily').then(r=>r.json())
+]);
+
+const totalJobs = stats.total_jobs||0;
+document.getElementById('statJobs').textContent = totalJobs;
+document.getElementById('statPages').textContent = stats.total_pages||0;
+document.getElementById('statBytes').textContent = formatBytes(stats.total_bytes||0);
+document.getElementById('statCost').textContent = formatCost(stats.total_cost, currency);
+document.getElementById('statActive').textContent = stats.active_jobs||0;
+document.getElementById('statColor').textContent = stats.color_jobs||0;
+document.getElementById('statBW').textContent = stats.bw_jobs||0;
+document.getElementById('statPrinters').textContent = stats.total_printers||0;
+
+allJobs = jobs;
+allPrinters = printers||[];
+
+const ps = document.getElementById('filterPrinter');
+const currentPS = ps.value;
+ps.innerHTML = '<option value="">Todas las impresoras</option>';
+allPrinters.forEach(p=>{
+var tags = [];
+if(p.is_shared) tags.push('compartida');
+if(p.is_network) tags.push('red');
+var label = p.name;
+if(p.active_jobs>0) label += ' ['+p.active_jobs+']';
+if(tags.length>0) label += ' ('+tags.join(', ')+')';
+ps.innerHTML += '<option value="'+p.name+'">'+escapeHtml(label)+'</option>';
+});
+ps.value = currentPS;
+
+if(allJobs.length > 0 && lastJobCount > 0 && allJobs.length > lastJobCount){
+const newJobs = allJobs.filter(j=>!oldJobs.find(o=>o.job_id===j.job_id));
+if(newJobs.length > 0){
+const nj = newJobs[0];
+const doc = nj.document||'Sin nombre';
+const printer = nj.printer_name||'Desconocida';
+const color = nj.is_color?'Color':'Blanco/Negro';
+const cost = nj.cost ? formatCost(nj.cost, nj.currency) : '';
+console.log('Nuevo job: '+doc+' en '+printer+' ('+color+')'+(cost?' - Costo: '+cost:''));
+}
+}
+lastJobCount = allJobs.length;
+
+updateCharts(daily);
+renderJobs();
+} catch(e) {
+console.error('Error loading data:',e);
+}
+}
+
+function updateCharts(daily) {
+const ctx1 = document.getElementById('dailyChart').getContext('2d');
+const labels = daily.map(d=>d.day).slice(-14);
+const colorData = daily.map(d=>d.color).slice(-14);
+const bwData = daily.map(d=>d.bw).slice(-14);
+
+if(dailyChart){dailyChart.destroy()}
+dailyChart = new Chart(ctx1,{
+type:'bar',
+data:{
+labels:labels,
+datasets:[
+{label:'Color',data:colorData,backgroundColor:'#58a6ff',borderRadius:2},
+{label:'B/N',data:bwData,backgroundColor:'#484f58',borderRadius:2}
+]
+},
+options:{
+responsive:true,
+maintainAspectRatio:false,
+plugins:{legend:{labels:{color:'#8b949e',font:{size:11}}}},
+scales:{
+x:{ticks:{color:'#484f58',font:{size:10}},grid:{color:'#21262d'}},
+y:{ticks:{color:'#484f58',font:{size:10}},grid:{color:'#21262d'}}
+}
+}
+});
+
+const totalColor = daily.reduce((s,d)=>s+d.color,0);
+const totalBW = daily.reduce((s,d)=>s+d.bw,0);
+const ctx2 = document.getElementById('colorChart').getContext('2d');
+if(colorChart){colorChart.destroy()}
+colorChart = new Chart(ctx2,{
+type:'doughnut',
+data:{
+labels:['Color','Blanco/Negro'],
+datasets:[{data:[totalColor,totalBW],backgroundColor:['#58a6ff','#484f58'],borderColor:'#0d1117'}]
+},
+options:{
+responsive:true,
+maintainAspectRatio:false,
+plugins:{legend:{labels:{color:'#8b949e',font:{size:11}}}}
+}
+});
+}
+
+function renderJobs() {
+const search = (document.getElementById('filterSearch').value||'').toLowerCase();
+const printer = document.getElementById('filterPrinter').value;
+const color = document.getElementById('filterColor').value;
+const status = document.getElementById('filterStatus').value;
+
+let filtered = allJobs;
+if(search) filtered = filtered.filter(j=>
+(j.document||'').toLowerCase().includes(search)||
+(j.user_name||'').toLowerCase().includes(search)||
+(j.printer_name||'').toLowerCase().includes(search)||
+String(j.job_id).includes(search)
+);
+if(printer) filtered = filtered.filter(j=>j.printer_name===printer);
+if(color==='color') filtered = filtered.filter(j=>j.is_color);
+if(color==='bw') filtered = filtered.filter(j=>!j.is_color);
+if(status==='success') filtered = filtered.filter(j=>j.success);
+if(status==='failed') filtered = filtered.filter(j=>j.completed_at&&!j.success);
+if(status==='pending') filtered = filtered.filter(j=>!j.completed_at);
+
+const tbody = document.getElementById('jobsBody');
+const empty = document.getElementById('emptyState');
+
+if(filtered.length===0){
+tbody.innerHTML = '';
+empty.style.display = 'block';
+}else{
+empty.style.display = 'none';
+tbody.innerHTML = filtered.map(j=>{
+let statusClass = 'badge-pending';
+let statusText = j.status||'pending';
+if(j.success){statusClass='badge-success';statusText='exitoso'}
+else if(j.completed_at){statusClass='badge-error';statusText='fallido'}
+else if(j.status==='printing'){statusClass='badge-pending';statusText='imprimiendo'}
+
+var printerTag = '';
+var pr = allPrinters.find(p=>p.name===j.printer_name);
+if(pr && pr.is_shared) printerTag = ' <span class="badge badge-shared">compartida</span>';
+
+var costStr = formatCost(j.cost, j.currency);
+
+return '<tr>'+
+'<td>'+j.job_id+'</td>'+
+'<td>'+escapeHtml(j.document||'Sin nombre')+'</td>'+
+'<td>'+escapeHtml(j.user_name||'-')+'</td>'+
+'<td>'+escapeHtml(j.printer_name||'-')+printerTag+'</td>'+
+'<td>'+(j.total_pages||0)+'</td>'+
+'<td>'+escapeHtml(j.size_kb||'-')+'</td>'+
+'<td><span class="badge '+(j.is_color?'badge-color':'badge-bw')+'">'+(j.is_color?'Color':'B/N')+'</span></td>'+
+'<td class="cost-cell">'+costStr+'</td>'+
+'<td><span class="badge '+statusClass+'">'+statusText+'</span></td>'+
+'<td>'+formatDate(j.submitted_at||j.completed_at)+'</td>'+
+'</tr>';
+}).join('');
+}
+}
+
+function escapeHtml(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+async function loadBindStatus(){
+  try{
+    const r = await fetch('/api/bind/status');
+    const st = await r.json();
+    const banner = document.getElementById('bindBanner');
+    const title = document.getElementById('bindTitle');
+    const detail = document.getElementById('bindDetail');
+    const meta = document.getElementById('bindMeta');
+    const btn = document.getElementById('btnBind');
+    const btnReset = document.getElementById('btnResetBind');
+    if (st.db_path){ meta.textContent = 'DB: ' + st.db_path; }
+    if (st.registered){
+      banner.className = 'bind-banner state-ok';
+      title.textContent = 'Vinculado al POS';
+      detail.innerHTML = 'ID dispositivo: <b>'+st.remote_id+'</b> · PC: '+escapeHtml(st.machine_name||'-')+' · '+escapeHtml(st.os_version||'-')+' · MAC '+escapeHtml(st.mac_address||'-')+' · '+st.printers_count+' impresora(s) registrada(s) · '+st.pending_sync+' pendiente(s)';
+      btn.textContent = 'Revincular';
+      btnReset.style.display = '';
+    } else if (st.reason){
+      banner.className = 'bind-banner state-error';
+      title.textContent = 'Flujo no disponible';
+      detail.textContent = st.reason;
+      btn.disabled = true;
+      btnReset.style.display = 'none';
+    } else {
+      banner.className = 'bind-banner';
+      title.textContent = 'Equipo NO vinculado al POS';
+      detail.innerHTML = 'Las impresiones se registran localmente pero <b>no se envian al servidor</b>. Vincule este equipo para activar la sincronizacion.';
+      btn.textContent = 'Vincular este equipo';
+      btnReset.style.display = 'none';
+    }
+  }catch(e){
+    const banner = document.getElementById('bindBanner');
+    banner.className = 'bind-banner state-error';
+    document.getElementById('bindTitle').textContent = 'Error consultando estado';
+    document.getElementById('bindDetail').textContent = e.message||e;
+  }
+}
+
+async function bindDevice(){
+  const btn = document.getElementById('btnBind');
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = 'Vinculando...';
+  try{
+    const r = await fetch('/api/bind/register', {method:'POST'});
+    const res = await r.json();
+    if (res.success){
+      btn.textContent = 'Listo!';
+      setTimeout(()=>{btn.textContent=oldText; btn.disabled=false;}, 1500);
+      loadBindStatus();
+    } else {
+      alert('Error al vincular:\n' + (res.error||JSON.stringify(res)));
+      btn.textContent = oldText;
+      btn.disabled = false;
+    }
+  }catch(e){
+    alert('Error de red: ' + (e.message||e));
+    btn.textContent = oldText;
+    btn.disabled = false;
+  }
+}
+
+async function testConnection(){
+  const btn = document.getElementById('btnTestConnection');
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Probando...';
+  try{
+    const r = await fetch('/api/bind/test-connection', {method:'POST'});
+    const res = await r.json();
+    if (res.ok){
+      alert('Conexion OK con ' + res.url);
+    } else {
+      alert('Fallo: ' + (res.error||'desconocido'));
+    }
+  }catch(e){
+    alert('Error: ' + (e.message||e));
+  }finally{
+    btn.textContent = oldText;
+    btn.disabled = false;
+  }
+}
+
+async function resetBinding(){
+  if (!confirm('Esto borrara la vinculacion local (client_identity) y todas las api_keys de impresoras. Luego re-vinculara. Continuar?')) return;
+  const btn = document.getElementById('btnResetBind');
+  const oldText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Reseteando...';
+  try{
+    const r = await fetch('/api/bind/register?reset=true', {method:'POST'});
+    const res = await r.json();
+    if (res.success){
+      alert('Reset exitoso. Dispositivo ID=' + res.remote_id + ', impresoras: ' + res.printers_total);
+      loadBindStatus();
+    } else {
+      alert('Error en reset: ' + (res.error||JSON.stringify(res)));
+    }
+  }catch(e){
+    alert('Error: ' + (e.message||e));
+  }finally{
+    btn.textContent = oldText;
+    btn.disabled = false;
+  }
+}
+
+loadData();
+loadBindStatus();
+setInterval(loadData, 3000);
+setInterval(loadBindStatus, 30000);
+setInterval(()=>{
+const el = document.getElementById('liveStatus');
+el.style.opacity = el.style.opacity==='0.5'?'1':'0.5';
+}, 2000);
+</script>
+</body>
+</html>
